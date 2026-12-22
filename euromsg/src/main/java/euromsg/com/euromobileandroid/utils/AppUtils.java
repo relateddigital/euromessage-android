@@ -48,72 +48,44 @@ public final class AppUtils {
     private static String sID = null;
     private static final String INSTALLATION = "INSTALLATION";
 
+    /**
+     * Returns the installation id of the device.
+     * <p>
+     * New installations get a random id which is stored in the app's private files directory only.
+     * Nothing is written to the shared external storage anymore. For installations that already have
+     * the legacy {@code Download/Euromessage} file (and still have the storage permission) the id in
+     * that file is used so existing users keep their id; it is also copied to the private file so it
+     * survives if the permission is revoked later.
+     */
     public synchronized static String id(Context context) {
         if (sID == null) {
-            if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                if (Environment.isExternalStorageManager()) {
+            String legacyId = null;
+            try {
+                legacyId = readLegacyIdFromExternalStorage(context);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+            File installation = new File(context.getFilesDir(), INSTALLATION);
+            try {
+                if (legacyId != null) {
                     try {
-                        sID = getIdFromExternalStorage(context);
+                        if (!installation.exists() || !legacyId.equals(readInstallationFile(context, installation))) {
+                            writeInstallationFile(installation, legacyId);
+                        }
                     } catch (Exception e) {
-                        sID = null;
+                        // Copying is best effort, the legacy id is still used.
                         e.printStackTrace();
                     }
-                    if (sID == null) {
-                        File installation = new File(context.getFilesDir(), INSTALLATION);
-                        try {
-                            if (!installation.exists()) {
-                                writeInstallationFile(installation);
-                            }
-                            sID = readInstallationFile(context, installation);
-                        } catch (Exception e) {
-                            throw new RuntimeException(e);
-                        }
-                    }
+                    sID = legacyId;
                 } else {
-                    File installation = new File(context.getFilesDir(), INSTALLATION);
-                    try {
-                        if (!installation.exists()) {
-                            writeInstallationFile(installation);
-                        }
-                        sID = readInstallationFile(context, installation);
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
+                    if (!installation.exists()) {
+                        writeInstallationFile(installation);
                     }
+                    sID = readInstallationFile(context, installation);
                 }
-            } else {
-                PackageManager pm = context.getPackageManager();
-                if (pm.checkPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE, context.getPackageName())
-                        == PackageManager.PERMISSION_GRANTED &&
-                        pm.checkPermission(Manifest.permission.READ_EXTERNAL_STORAGE, context.getPackageName())
-                                == PackageManager.PERMISSION_GRANTED) {
-                    try {
-                        sID = getIdFromExternalStorage(context);
-                    } catch (Exception e) {
-                        sID = null;
-                        e.printStackTrace();
-                    }
-                    if (sID == null) {
-                        File installation = new File(context.getFilesDir(), INSTALLATION);
-                        try {
-                            if (!installation.exists()) {
-                                writeInstallationFile(installation);
-                            }
-                            sID = readInstallationFile(context, installation);
-                        } catch (Exception e) {
-                            throw new RuntimeException(e);
-                        }
-                    }
-                } else {
-                    File installation = new File(context.getFilesDir(), INSTALLATION);
-                    try {
-                        if (!installation.exists()) {
-                            writeInstallationFile(installation);
-                        }
-                        sID = readInstallationFile(context, installation);
-                    } catch (Exception e) {
-                        throw new RuntimeException(e);
-                    }
-                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
             }
         }
         return sID;
@@ -139,10 +111,17 @@ public final class AppUtils {
 
     private static void writeInstallationFile(File installation)
             throws IOException {
+        writeInstallationFile(installation, UUID.randomUUID().toString());
+    }
+
+    private static void writeInstallationFile(File installation, String id)
+            throws IOException {
         FileOutputStream out = new FileOutputStream(installation);
-        String id = UUID.randomUUID().toString();
-        out.write(id.getBytes());
-        out.close();
+        try {
+            out.write(id.getBytes());
+        } finally {
+            out.close();
+        }
     }
 
     public static String appVersion(Context context) {
@@ -290,73 +269,53 @@ public final class AppUtils {
         }
     }
 
-    private static String getIdFromExternalStorage(Context context) throws Exception {
-        String ID = null;
-        String state = Environment.getExternalStorageState();
-        if(state.equals(Environment.MEDIA_MOUNTED)) {
-            File sdcard = Environment.getExternalStorageDirectory();
-            if (!sdcard.exists()) {
-                sdcard.mkdirs();
-            }
-            File dir = new File(sdcard.getAbsolutePath() + "/Download/");
-            if(!dir.exists()){
-                dir.mkdir();
-            }
-            File file = new File(dir, "Euromessage");
-
-            if(!file.exists()){
-                File installation = new File(context.getFilesDir(), INSTALLATION);
-                try {
-                    if (installation.exists()) {
-                        sID = readInstallationFile(context, installation);
-                    }
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
-                file.createNewFile();
-                FileOutputStream fos = null;
-                try {
-                    fos = new FileOutputStream(file);
-                    if(sID == null) {
-                        fos.write(UUID.randomUUID().toString().getBytes());
-                    } else {
-                        fos.write(sID.getBytes());
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    ID = null;
-                } finally {
-                    fos.close();
-                }
-            }
-
-            FileInputStream fis = null;
-            try {
-                fis = new FileInputStream(file);
-                InputStreamReader isr = new InputStreamReader(fis);
-                BufferedReader buff = new BufferedReader(isr);
-                StringBuilder sb = new StringBuilder();
-                String line = buff.readLine();
-                while(line!=null){
-                    sb.append(line);
-                    line = buff.readLine();
-                }
-                try {
-                    ID = sb.toString();
-                } catch (Exception e){
-                    e.printStackTrace();
-                    ID = null;
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-                ID = null;
-            } finally {
-                fis.close();
+    /**
+     * Legacy support only: reads the id that older SDK versions stored in Download/Euromessage.
+     * This method never creates or modifies any file on the external storage.
+     *
+     * @return the legacy id, or null if there is none or the storage is not accessible
+     */
+    @SuppressWarnings("deprecation")
+    private static String readLegacyIdFromExternalStorage(Context context) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                return null;
             }
         } else {
-            ID = null;
+            PackageManager pm = context.getPackageManager();
+            if (pm.checkPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE, context.getPackageName())
+                    != PackageManager.PERMISSION_GRANTED ||
+                    pm.checkPermission(Manifest.permission.READ_EXTERNAL_STORAGE, context.getPackageName())
+                            != PackageManager.PERMISSION_GRANTED) {
+                return null;
+            }
         }
-        return ID;
+
+        if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+            return null;
+        }
+
+        File file = new File(Environment.getExternalStorageDirectory().getAbsolutePath() + "/Download/", "Euromessage");
+        if (!file.isFile() || !file.canRead()) {
+            return null;
+        }
+
+        BufferedReader reader = null;
+        try {
+            reader = new BufferedReader(new InputStreamReader(new FileInputStream(file)));
+            StringBuilder sb = new StringBuilder();
+            String line = reader.readLine();
+            while (line != null) {
+                sb.append(line);
+                line = reader.readLine();
+            }
+            String id = sb.toString().trim();
+            return id.isEmpty() ? null : id;
+        } finally {
+            if (reader != null) {
+                reader.close();
+            }
+        }
     }
 
     public static boolean isResourceAvailable(Context context, int resId) {
