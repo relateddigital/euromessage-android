@@ -3,8 +3,6 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-apply plugin: 'com.huawei.agconnect'
-
 android {
     compileSdkVersion 35
     namespace "com.relateddigital.euromessage" // targetSdk > 32 için zorunlu
@@ -13,10 +11,10 @@ android {
         minSdkVersion 23
         targetSdkVersion 35
         versionCode 1
-        versionName "5.3.9"
+        versionName "0.10.003"
         multiDexEnabled true
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField 'String', 'VERSION_NAME', "\"5.3.9\""
+        buildConfigField 'String', 'VERSION_NAME', "\"0.10.003\""
     }
     buildTypes {
         release {
@@ -45,9 +43,6 @@ dependencies {
     implementation libs.androidx.constraintlayout
     implementation libs.visilabs.android
     implementation libs.androidx.multidex
-
-    implementation libs.huawei.agconnect.core
-    implementation libs.huawei.hms.push
 
     testImplementation libs.junit
     androidTestImplementation libs.androidx.test.junit
