@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.StrictMode;
 import android.util.Log;
 
@@ -24,6 +25,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.Serializable;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -665,18 +668,41 @@ public class EuroMobileManager {
         }
     }
 
+    /**
+     * Returns the push message carried by the intent, or null if there is none.
+     * When the notification is displayed by the system instead of the SDK (payload has a
+     * "notification" block and the app is in background), FCM puts the data fields into the
+     * intent as plain strings. In that case the message is rebuilt from those fields.
+     */
     public Message getNotification(Intent intent) {
+        if (intent == null) {
+            return null;
+        }
 
-        Message message = (Message) intent.getSerializableExtra("message");
+        Serializable rawMessage = intent.getSerializableExtra("message");
+        if (rawMessage instanceof Message) {
+            return (Message) rawMessage;
+        }
 
-        return message;
+        // emPushSp exists only in the pushes sent by Related Digital
+        if (rawMessage instanceof String && intent.getStringExtra("emPushSp") != null) {
+            Bundle extras = intent.getExtras();
+            Map<String, String> data = new HashMap<>();
+            for (String key : extras.keySet()) {
+                Object value = extras.get(key);
+                if (value instanceof String) {
+                    data.put(key, (String) value);
+                }
+            }
+            return new Message(mContext, data);
+        }
+
+        return null;
     }
 
     public ArrayList<Element> getCarousels(Intent intent) {
-
-        Message message = (Message) intent.getSerializableExtra("message");
-
-        return message.getElements();
+        Message message = getNotification(intent);
+        return message != null ? message.getElements() : null;
     }
 
     public void removeIntentExtra(Intent intent) {
