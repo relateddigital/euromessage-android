@@ -107,7 +107,7 @@ public class EuroMsgFCMHelper {
                         if (pushMessage.getElements() != null) {
                             pushNotificationManager.generateCarouselNotification(context, pushMessage, notificationId);
                         } else {
-                            pushNotificationManager.generateNotification(context, pushMessage, AppUtils.getBitMapFromUri(context, pushMessage.getMediaUrl()), notificationId);
+                            pushNotificationManager.generateNotification(context, pushMessage, AppUtils.getBitMapFromUri(context, pushMessage.getMediaUrl(), pushMessage.getPushId()), notificationId);
                         }
 
                         break;

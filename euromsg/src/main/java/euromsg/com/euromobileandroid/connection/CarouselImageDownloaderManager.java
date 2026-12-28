@@ -9,11 +9,14 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 import euromsg.com.euromobileandroid.Constants;
 import euromsg.com.euromobileandroid.model.CarouselItem;
 import euromsg.com.euromobileandroid.utils.AppUtils;
 import euromsg.com.euromobileandroid.utils.ImageUtils;
+import euromsg.com.euromobileandroid.utils.PushImageLogger;
 
 public class CarouselImageDownloaderManager {
 
@@ -101,6 +104,12 @@ public class CarouselImageDownloaderManager {
                     int sampleSize = ImageUtils.calculateInSampleSize(bitmap.getWidth(), bitmap.getHeight(), 250, 250);
                     Bitmap bit = Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() / sampleSize, bitmap.getHeight() / sampleSize, false);
                     imagePath = ImageUtils.saveBitmapToInternalStorage(context, bit, Constants.CAROUSAL_IMAGE_BEGENNING + currentTimeInMillis);
+                    if (imagePath == null) {
+                        Map<String, String> details = new HashMap<>();
+                        details.put("source", "carousel");
+                        PushImageLogger.report(context, PushImageLogger.SDK_DEVICE,
+                                "carousel image could not be saved to internal storage", imageUrl, null, details);
+                    }
                 }
                 if (imagePath == null) {
                     Log.e(TAG, "factory returned a null result");

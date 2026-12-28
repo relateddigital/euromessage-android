@@ -31,11 +31,14 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 
+import java.net.HttpURLConnection;
 import java.net.URL;
 
 import java.net.URLConnection;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Random;
 import java.util.TimeZone;
 import java.util.UUID;
@@ -155,22 +158,59 @@ public final class AppUtils {
     }
 
     public static Bitmap getBitMapFromUri(Context context, String photoUrl) {
+        return getBitMapFromUri(context, photoUrl, null);
+    }
 
-        URL url;
-
-        Bitmap image = null;
-        try {
-
-            AppUtils.setThreadPool();
-            url = new URL(photoUrl);
-            URLConnection connection = url.openConnection();
-            connection.setReadTimeout(30000); // 30 sec
-
-            image = BitmapFactory.decodeStream(connection.getInputStream());
-        } catch (IOException e) {
-            e.printStackTrace();
+    public static Bitmap getBitMapFromUri(Context context, String photoUrl, String pushId) {
+        if (photoUrl == null || photoUrl.trim().isEmpty()) {
+            return null;
         }
 
+        Bitmap image = null;
+        String category = null;
+        String reason = null;
+        Map<String, String> details = new LinkedHashMap<>();
+        long startTime = System.currentTimeMillis();
+        URLConnection connection = null;
+        try {
+            AppUtils.setThreadPool();
+            URL url = new URL(photoUrl);
+            connection = url.openConnection();
+            connection.setConnectTimeout(30000); // 30 sec
+            connection.setReadTimeout(30000); // 30 sec
+
+            int statusCode = -1;
+            if (connection instanceof HttpURLConnection) {
+                statusCode = ((HttpURLConnection) connection).getResponseCode();
+            }
+            details.put("httpStatus", String.valueOf(statusCode));
+            details.put("contentType", String.valueOf(connection.getContentType()));
+            details.put("bytes", String.valueOf(connection.getContentLength()));
+            if (statusCode >= 400) {
+                category = PushImageLogger.categoryForHttpStatus(statusCode);
+                reason = "download returned HTTP " + statusCode;
+            } else {
+                image = BitmapFactory.decodeStream(connection.getInputStream());
+                if (image == null) {
+                    category = PushImageLogger.CONTENT;
+                    reason = "downloaded data could not be decoded as an image";
+                }
+            }
+        } catch (Throwable t) {
+            image = null;
+            category = PushImageLogger.categoryFor(t);
+            reason = "download failed";
+            details.putAll(PushImageLogger.errorDetails(t));
+        } finally {
+            if (connection instanceof HttpURLConnection) {
+                ((HttpURLConnection) connection).disconnect();
+            }
+        }
+
+        if (category != null) {
+            details.put("elapsedMs", String.valueOf(System.currentTimeMillis() - startTime));
+            PushImageLogger.report(context, category, reason, photoUrl, pushId, details);
+        }
         return image;
     }
 

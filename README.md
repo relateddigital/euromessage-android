@@ -42,7 +42,7 @@ Add maven jitpack repository to your project/build.gradle file
 Add Euromessage to the ```dependencies``` in app/build.gradle.
 
 ```java
-implementation 'com.github.relateddigital:euromessage-android:5.3.10'
+implementation 'com.github.relateddigital:euromessage-android:5.3.11'
 ```
 
 ## 2. Usage of SDK 

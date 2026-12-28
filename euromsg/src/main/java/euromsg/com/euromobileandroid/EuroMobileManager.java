@@ -60,6 +60,7 @@ import euromsg.com.euromobileandroid.utils.EuroLogger;
 import euromsg.com.euromobileandroid.utils.LogUtils;
 import euromsg.com.euromobileandroid.utils.NotificationPermissionActivity;
 import euromsg.com.euromobileandroid.utils.PayloadUtils;
+import euromsg.com.euromobileandroid.utils.PushImageLogger;
 import euromsg.com.euromobileandroid.utils.RetryCounterManager;
 import euromsg.com.euromobileandroid.utils.SharedPreference;
 import retrofit2.Call;
@@ -149,6 +150,8 @@ public class EuroMobileManager {
 
         EuroLogger.debugLog("App Key : " + instance.subscription.getAppAlias());
 
+        PushImageLogger.flushPending(context);
+
         return instance;
     }
 
@@ -169,6 +172,8 @@ public class EuroMobileManager {
         mContext = context;
 
         EuroLogger.debugLog("App Key : " + instance.subscription.getAppAlias());
+
+        PushImageLogger.flushPending(context);
 
         return instance;
     }
@@ -1459,6 +1464,18 @@ public class EuroMobileManager {
         graylogModel.setUserAgent(mUserAgent);
         graylogModel.setIdentifierForVendor(subscription.getIdentifierForVendor());
         graylogModel.setExtra(subscription.getExtra());
+    }
+
+    /**
+     * Returns a new model so callers on other threads do not share the mutable {@link #graylogModel}.
+     */
+    public GraylogModel createGraylogModel(String logLevel, String logMessage, String logPlace) {
+        Gson gson = new Gson();
+        GraylogModel model = gson.fromJson(gson.toJson(graylogModel), GraylogModel.class);
+        model.setLogLevel(logLevel);
+        model.setLogMessage(logMessage);
+        model.setLogPlace(logPlace);
+        return model;
     }
 
     public void sendLogToGraylog(String logLevel, String logMessage, String logPlace) {

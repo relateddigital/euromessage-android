@@ -43,7 +43,7 @@ public final class LogUtils {
      * @param context The application context.
      * @return true if the log should be sent, false otherwise.
      */
-    private static boolean shouldSendLog(Context context) {
+    static boolean shouldSendLog(Context context) {
         try {
             Retrofit retrofitClient = LogConfigApiClient.getClient();
             if (retrofitClient == null) {
